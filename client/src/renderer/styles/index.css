@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Yahoo-style chat text (no bubbles) */
+.chat-message {
+  @apply py-0.5 px-2 font-mono text-sm leading-relaxed;
+}
+
+.chat-message .sender-self {
+  @apply text-yo-accent font-semibold;
+}
+
+.chat-message .sender-other {
+  @apply text-yo-purple-light font-semibold;
+}
+
+.chat-message .timestamp {
+  @apply text-yo-text-muted text-xs mr-2;
+}
+
+.chat-message-buzz {
+  @apply text-center text-red-400 font-bold text-base py-2;
+}
+
+/* Emoticons inline */
+.emoticon {
+  display: inline;
+  height: 18px;
+  width: 18px;
+  vertical-align: text-bottom;
+  margin: 0 1px;
+}
+
+/* Presence dots */
+.presence-dot {
+  @apply w-2.5 h-2.5 rounded-full inline-block mr-1.5 flex-shrink-0;
+}
+
+/* Buddy list group header */
+.group-header {
+  @apply flex items-center gap-1 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-yo-text-muted cursor-pointer hover:bg-yo-surface/50;
+}
+
+/* Contact item */
+.contact-item {
+  @apply flex items-center gap-2 px-4 py-1.5 cursor-pointer hover:bg-yo-surface/70 transition-colors;
+}
+
+.contact-item.active {
+  @apply bg-yo-purple/20;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-yo-surface rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-yo-text-muted;
+}
+
+/* Tab bar */
+.chat-tab {
+  @apply px-3 py-1.5 text-sm cursor-pointer border-b-2 border-transparent text-yo-text-muted hover:text-yo-text transition-colors;
+}
+
+.chat-tab.active {
+  @apply text-yo-text border-yo-purple;
+}
+
+/* Buzz animation on chat area */
+.buzzing {
+  animation: buzz 0.5s ease-in-out;
+}
+
+@keyframes buzz {
+  0%, 100% { transform: translateX(0); }
+  10% { transform: translateX(-8px); }
+  20% { transform: translateX(8px); }
+  30% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  50% { transform: translateX(-4px); }
+  60% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+  90% { transform: translateX(-1px); }
+}
