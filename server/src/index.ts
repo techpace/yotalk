@@ -9,6 +9,7 @@ import { authRouter, verifySocketToken } from './auth';
 import { contactsRouter } from './contacts';
 import { chatRouter } from './chat';
 import { saveMessage } from './chat';
+import { filesRouter } from './files';
 import {
   setPresence,
   getPresence,
@@ -52,6 +53,7 @@ app.use('/uploads', express.static(uploadsDir));
 app.use('/api/auth', authRouter);
 app.use('/api/contacts', contactsRouter);
 app.use('/api/chat', chatRouter);
+app.use('/api/files', filesRouter);
 
 // Health check
 app.get('/api/health', (_req, res) => {

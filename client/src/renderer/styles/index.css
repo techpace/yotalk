@@ -2,6 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Default theme CSS variables (overridden by themeStore at runtime) */
+:root {
+  --yo-purple: #6B3FA0;
+  --yo-purple-dark: #4A2D73;
+  --yo-purple-light: #9B6FD0;
+  --yo-bg: #1E1E2E;
+  --yo-bg-light: #2A2A3E;
+  --yo-surface: #313145;
+  --yo-text: #E4E4EC;
+  --yo-text-muted: #8888A0;
+  --yo-accent: #FFB800;
+}
+
+body {
+  background-color: var(--yo-bg);
+  color: var(--yo-text);
+}
+
 /* Yahoo-style chat text (no bubbles) */
 .chat-message {
   @apply py-0.5 px-2 font-mono text-sm leading-relaxed;
@@ -80,6 +98,92 @@
 /* Buzz animation on chat area */
 .buzzing {
   animation: buzz 0.5s ease-in-out;
+}
+
+/* IMVironment effects */
+.imv-kiss {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 80px;
+  animation: kiss-fade 1.5s ease-out forwards;
+}
+
+@keyframes kiss-fade {
+  0% { opacity: 1; transform: scale(0.5); }
+  30% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+.imv-hearts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  overflow: hidden;
+}
+
+.imv-hearts span {
+  position: absolute;
+  font-size: 20px;
+  animation: float-up 2s ease-out forwards;
+}
+
+@keyframes float-up {
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-200px) scale(0.5); }
+}
+
+/* Fishtank overlay */
+.imv-fishtank {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fish {
+  position: absolute;
+  font-size: 20px;
+  animation: swim 8s linear infinite;
+}
+
+.fish:nth-child(1) { top: 20%; animation-duration: 7s; animation-delay: 0s; }
+.fish:nth-child(2) { top: 50%; animation-duration: 9s; animation-delay: 2s; }
+.fish:nth-child(3) { top: 75%; animation-duration: 6s; animation-delay: 4s; font-size: 16px; }
+
+@keyframes swim {
+  0% { left: -30px; transform: scaleX(1); }
+  49% { transform: scaleX(1); }
+  50% { left: calc(100% + 30px); transform: scaleX(-1); }
+  99% { transform: scaleX(-1); }
+  100% { left: -30px; transform: scaleX(1); }
+}
+
+/* Stars overlay */
+.imv-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.star {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: white;
+  border-radius: 50%;
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
 }
 
 @keyframes buzz {

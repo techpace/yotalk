@@ -4,17 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        // YoTalk theme — inspired by Y!M purple
         yo: {
-          purple: '#6B3FA0',
-          'purple-dark': '#4A2D73',
-          'purple-light': '#9B6FD0',
-          bg: '#1E1E2E',
-          'bg-light': '#2A2A3E',
-          surface: '#313145',
-          text: '#E4E4EC',
-          'text-muted': '#8888A0',
-          accent: '#FFB800',
+          purple: 'var(--yo-purple)',
+          'purple-dark': 'var(--yo-purple-dark)',
+          'purple-light': 'var(--yo-purple-light)',
+          bg: 'var(--yo-bg)',
+          'bg-light': 'var(--yo-bg-light)',
+          surface: 'var(--yo-surface)',
+          text: 'var(--yo-text)',
+          'text-muted': 'var(--yo-text-muted)',
+          accent: 'var(--yo-accent)',
         },
       },
       keyframes: {

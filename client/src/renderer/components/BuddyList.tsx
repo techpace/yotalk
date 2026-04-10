@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { PRESENCE_DISPLAY, PresenceStatus } from '@yotalk/shared';
 import { useAuthStore } from '../stores/authStore';
 import { useChatStore } from '../stores/chatStore';
@@ -6,6 +6,7 @@ import { getSocket } from '../hooks/useSocket';
 import { useIdleDetection } from '../hooks/useIdleDetection';
 import { useSoundStore } from '../stores/soundStore';
 import { useNotificationStore } from '../stores/notificationStore';
+import { useThemeStore, THEMES } from '../stores/themeStore';
 
 export function BuddyList() {
   const token = useAuthStore(s => s.token);
@@ -20,7 +21,13 @@ export function BuddyList() {
 
   // Notification mute
   const { mutedContacts, toggleMuteContact } = useNotificationStore();
+
+  // Theme
+  const { currentThemeId, setTheme } = useThemeStore();
   const { setVolume, toggleMute } = useSoundStore();
+
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
 
   // Presence state for current user
   const [myStatus, setMyStatus] = useState<PresenceStatus>('online');
@@ -78,6 +85,29 @@ export function BuddyList() {
     }
   };
 
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3210';
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+    const formData = new FormData();
+    formData.append('avatar', file);
+    try {
+      const res = await fetch(`${API_URL}/api/files/avatar`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAvatarUrl(data.avatarUrl);
+      }
+    } catch (err) {
+      console.error('Avatar upload failed:', err);
+    }
+    e.target.value = '';
+  };
+
   const getPresenceForUser = (userId: number) => {
     const p = presences.get(userId);
     return p?.status || 'offline';
@@ -92,9 +122,18 @@ export function BuddyList() {
       {/* My profile header */}
       <div className="p-3 border-b border-yo-surface">
         <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-yo-purple flex items-center justify-center text-white text-sm font-bold">
-            {user?.displayName?.charAt(0) || '?'}
+          <div
+            className="w-8 h-8 rounded-full bg-yo-purple flex items-center justify-center text-white text-sm font-bold cursor-pointer hover:opacity-80 overflow-hidden"
+            onClick={() => avatarInputRef.current?.click()}
+            title="Click to change avatar"
+          >
+            {avatarUrl ? (
+              <img src={`${API_URL}${avatarUrl}`} alt="avatar" className="w-full h-full object-cover" />
+            ) : (
+              user?.displayName?.charAt(0) || '?'
+            )}
           </div>
+          <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
           <div className="flex-1 min-w-0">
             <div className="text-sm font-semibold truncate">{user?.displayName}</div>
             {editingStatus ? (
@@ -209,6 +248,18 @@ export function BuddyList() {
             onChange={e => setVolume(Number(e.target.value))}
             className="flex-1 h-1 accent-yo-purple cursor-pointer"
           />
+        </div>
+        <div className="flex items-center gap-1 mb-1">
+          <span className="text-[10px] text-yo-text-muted">Theme:</span>
+          <select
+            value={currentThemeId}
+            onChange={e => setTheme(e.target.value)}
+            className="flex-1 text-[10px] bg-yo-surface text-yo-text rounded px-1 py-0.5 outline-none cursor-pointer"
+          >
+            {THEMES.map(t => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
         </div>
         <div className="flex justify-between items-center">
           <span className="text-[10px] text-yo-text-muted">YoTalk v0.1</span>

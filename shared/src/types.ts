@@ -98,8 +98,17 @@ export interface ServerToClientEvents {
   'contact:offline': (data: { userId: number; displayName: string }) => void;
 }
 
+export interface FileMessageData {
+  filename: string;
+  originalName: string;
+  size: number;
+  mimetype: string;
+  isImage: boolean;
+  url: string;
+}
+
 export interface ClientToServerEvents {
-  'message:send': (data: { conversationId: number; content: string; type?: Message['type'] }) => void;
+  'message:send': (data: { conversationId: number; content: string; type?: Message['type']; fileData?: FileMessageData }) => void;
   'typing:start': (data: { conversationId: number }) => void;
   'typing:stop': (data: { conversationId: number }) => void;
   'presence:set': (data: { status: PresenceStatus; statusText?: string }) => void;

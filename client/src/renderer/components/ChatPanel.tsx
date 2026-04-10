@@ -4,8 +4,10 @@ import { useAuthStore } from '../stores/authStore';
 import { useChatStore } from '../stores/chatStore';
 import { getSocket } from '../hooks/useSocket';
 import { EmoticonPicker } from './EmoticonPicker';
+import { useIMVStore, IMVIRONMENTS } from '../stores/imvStore';
 
 const EMOTICON_ASSET_URL = '/assets/emoticons';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3210';
 
 export function ChatPanel() {
   const user = useAuthStore(s => s.user);
@@ -32,6 +34,12 @@ export function ChatPanel() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [showSearch, setShowSearch] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [showKiss, setShowKiss] = useState(false);
+  const imv = useIMVStore(s => s.getIMV)();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -40,6 +48,14 @@ export function ChatPanel() {
   const activeMessages = activeTab ? messages.get(activeTab) || [] : [];
   const activeTabData = tabs.find(t => t.conversationId === activeTab);
   const isBuzzing = buzzingConversation === activeTab;
+
+  // Trigger IMV buzz effect (kiss/hearts)
+  useEffect(() => {
+    if (isBuzzing && imv.buzzEffect === 'kiss') {
+      setShowKiss(true);
+      setTimeout(() => setShowKiss(false), 1500);
+    }
+  }, [isBuzzing]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -164,6 +180,103 @@ export function ChatPanel() {
     URL.revokeObjectURL(url);
   };
 
+  const uploadFile = async (file: File) => {
+    if (!activeTab || !token || uploading) return;
+    if (file.size > 50 * 1024 * 1024) {
+      alert('File too large (max 50MB)');
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
+      };
+
+      const result = await new Promise<any>((resolve, reject) => {
+        xhr.onload = () => {
+          if (xhr.status === 200) resolve(JSON.parse(xhr.responseText));
+          else reject(new Error('Upload failed'));
+        };
+        xhr.onerror = () => reject(new Error('Upload failed'));
+        xhr.open('POST', `${API_URL}/api/files/upload`);
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.send(formData);
+      });
+
+      // Send file message via socket
+      const socket = getSocket();
+      if (socket) {
+        const content = result.isImage
+          ? `[image:${result.url}|${result.originalName}]`
+          : `[file:${result.url}|${result.originalName}|${result.size}]`;
+        socket.emit('message:send', {
+          conversationId: activeTab,
+          content,
+          type: 'file',
+        });
+      }
+    } catch (err) {
+      console.error('Upload error:', err);
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files[0];
+    if (file) uploadFile(file);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = () => setIsDragOver(false);
+
+  const renderFileContent = (content: string) => {
+    // Image: [image:/uploads/xxx.jpg|originalname.jpg]
+    const imgMatch = content.match(/^\[image:(.+?)\|(.+?)]$/);
+    if (imgMatch) {
+      return (
+        <a href={`${API_URL}${imgMatch[1]}`} target="_blank" rel="noopener">
+          <img
+            src={`${API_URL}${imgMatch[1]}`}
+            alt={imgMatch[2]}
+            className="max-w-[300px] max-h-[200px] rounded mt-1 cursor-pointer hover:opacity-90"
+            loading="lazy"
+          />
+        </a>
+      );
+    }
+    // File: [file:/uploads/xxx.pdf|originalname.pdf|12345]
+    const fileMatch = content.match(/^\[file:(.+?)\|(.+?)\|(\d+)]$/);
+    if (fileMatch) {
+      const sizeKB = Math.round(parseInt(fileMatch[3]) / 1024);
+      return (
+        <a
+          href={`${API_URL}${fileMatch[1]}`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1 px-2 py-1 bg-yo-surface rounded text-xs hover:bg-yo-bg-light mt-1"
+        >
+          📎 {fileMatch[2]} ({sizeKB}KB)
+        </a>
+      );
+    }
+    return null;
+  };
+
   // Get typing indicator text
   const typingSet = activeTab ? typingUsers.get(activeTab) : undefined;
   const typingNames = typingSet
@@ -182,7 +295,12 @@ export function ChatPanel() {
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-yo-bg">
+    <div
+      className={`flex-1 flex flex-col bg-yo-bg ${isDragOver ? 'ring-2 ring-yo-purple ring-inset' : ''}`}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+    >
       {/* Tab bar */}
       <div className="flex border-b border-yo-surface overflow-x-auto">
         {tabs.map(tab => (
@@ -226,6 +344,16 @@ export function ChatPanel() {
             </span>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <select
+              value={useIMVStore.getState().currentIMV}
+              onChange={e => useIMVStore.getState().setIMV(e.target.value)}
+              className="text-[10px] bg-yo-surface text-yo-text rounded px-1 py-0.5 outline-none cursor-pointer"
+              title="IMVironment"
+            >
+              {IMVIRONMENTS.map(i => (
+                <option key={i.id} value={i.id}>{i.name}</option>
+              ))}
+            </select>
             <button
               onClick={() => setShowSearch(!showSearch)}
               className="text-xs text-yo-text-muted hover:text-yo-text px-2 py-0.5 rounded hover:bg-yo-surface transition-colors"
@@ -273,8 +401,35 @@ export function ChatPanel() {
       <div
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className={`flex-1 overflow-y-auto px-2 py-1 ${isBuzzing ? 'buzzing' : ''}`}
+        className={`flex-1 overflow-y-auto px-2 py-1 relative ${isBuzzing ? 'buzzing' : ''}`}
+        style={{ background: imv.background !== 'transparent' ? imv.background : undefined }}
       >
+        {/* IMV overlays */}
+        {imv.overlay === 'fishtank' && (
+          <div className="imv-fishtank">
+            <span className="fish">🐠</span>
+            <span className="fish">🐟</span>
+            <span className="fish">🐡</span>
+          </div>
+        )}
+        {imv.overlay === 'stars' && (
+          <div className="imv-stars">
+            {Array.from({ length: 20 }).map((_, i) => (
+              <span
+                key={i}
+                className="star"
+                style={{
+                  left: `${Math.random() * 100}%`,
+                  top: `${Math.random() * 100}%`,
+                  animationDelay: `${Math.random() * 3}s`,
+                  animationDuration: `${2 + Math.random() * 2}s`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+        {/* Kiss effect on buzz */}
+        {showKiss && <div className="imv-kiss">💋</div>}
         {loadingMore && (
           <div className="text-center text-xs text-yo-text-muted py-2">Loading older messages...</div>
         )}
@@ -284,6 +439,14 @@ export function ChatPanel() {
               <span>BUZZ!!!</span>
             ) : msg.type === 'system' ? (
               <span className="text-yo-text-muted text-xs italic">{msg.content}</span>
+            ) : msg.type === 'file' ? (
+              <>
+                <span className="timestamp">{formatTime(msg.createdAt)}</span>
+                <span className={msg.senderId === user?.id ? 'sender-self' : 'sender-other'}>
+                  {msg.senderName}:
+                </span>{' '}
+                {renderFileContent(msg.content) || renderMessageContent(msg.content)}
+              </>
             ) : (
               <>
                 <span className="timestamp">{formatTime(msg.createdAt)}</span>
@@ -325,6 +488,24 @@ export function ChatPanel() {
             )}
           </div>
           <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="px-2 py-0.5 text-xs text-yo-text-muted hover:text-yo-text hover:bg-yo-surface rounded transition-colors disabled:opacity-50"
+            title="Send file"
+          >
+            📎
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={e => {
+              const file = e.target.files?.[0];
+              if (file) uploadFile(file);
+              e.target.value = '';
+            }}
+          />
+          <button
             onClick={sendBuzz}
             disabled={buzzCooldown}
             className={`px-2 py-0.5 text-xs rounded transition-colors ${
@@ -337,6 +518,25 @@ export function ChatPanel() {
             Buzz!
           </button>
         </div>
+
+        {/* Upload progress */}
+        {uploading && (
+          <div className="px-2 py-1">
+            <div className="flex items-center gap-2 text-[10px] text-yo-text-muted">
+              <span>Uploading... {uploadProgress}%</span>
+              <div className="flex-1 h-1 bg-yo-surface rounded overflow-hidden">
+                <div className="h-full bg-yo-purple transition-all" style={{ width: `${uploadProgress}%` }} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Drag overlay */}
+        {isDragOver && (
+          <div className="px-4 py-2 text-center text-xs text-yo-purple-light bg-yo-purple/10 border-t border-yo-purple/30">
+            Drop file to send
+          </div>
+        )}
 
         {/* Input */}
         <div className="flex p-2 gap-2">
