@@ -9,6 +9,7 @@ const EMOTICON_ASSET_URL = '/assets/emoticons';
 
 export function ChatPanel() {
   const user = useAuthStore(s => s.user);
+  const token = useAuthStore(s => s.token);
   const {
     tabs,
     activeTab,
@@ -18,12 +19,21 @@ export function ChatPanel() {
     setActiveTab,
     closeTab,
     presences,
+    fetchOlderMessages,
+    searchQuery,
+    searchResults,
+    setSearchQuery,
+    searchMessages,
   } = useChatStore();
 
   const [input, setInput] = useState('');
   const [showEmoticons, setShowEmoticons] = useState(false);
   const [buzzCooldown, setBuzzCooldown] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [showSearch, setShowSearch] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -35,6 +45,40 @@ export function ChatPanel() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeMessages.length]);
+
+  // Reset hasMore when switching tabs
+  useEffect(() => {
+    setHasMore(true);
+  }, [activeTab]);
+
+  // Load older messages when scrolling to top
+  const handleScroll = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el || !activeTab || !token || loadingMore || !hasMore) return;
+
+    if (el.scrollTop < 50) {
+      setLoadingMore(true);
+      const prevHeight = el.scrollHeight;
+      fetchOlderMessages(token, activeTab).then((more) => {
+        setHasMore(more);
+        // Preserve scroll position
+        requestAnimationFrame(() => {
+          el.scrollTop = el.scrollHeight - prevHeight;
+        });
+        setLoadingMore(false);
+      });
+    }
+  }, [activeTab, token, loadingMore, hasMore, fetchOlderMessages]);
+
+  // Search with debounce
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const handleSearchChange = (q: string) => {
+    setSearchQuery(q);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    searchTimeoutRef.current = setTimeout(() => {
+      if (token) searchMessages(token, q);
+    }, 300);
+  };
 
   const sendMessage = useCallback(() => {
     if (!input.trim() || !activeTab) return;
@@ -103,6 +147,23 @@ export function ChatPanel() {
     return <span dangerouslySetInnerHTML={{ __html: html }} />;
   };
 
+  const exportChatHistory = () => {
+    if (!activeTabData || activeMessages.length === 0) return;
+    const lines = activeMessages.map(msg => {
+      if (msg.type === 'buzz') return `[${formatTime(msg.createdAt)}] *** BUZZ!!! ***`;
+      if (msg.type === 'system') return `[${formatTime(msg.createdAt)}] * ${msg.content}`;
+      return `[${formatTime(msg.createdAt)}] ${msg.senderName}: ${msg.content}`;
+    });
+    const text = `Chat with ${activeTabData.displayName}\nExported ${new Date().toLocaleString()}\n${'='.repeat(40)}\n\n${lines.join('\n')}`;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `yotalk-${activeTabData.displayName}-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   // Get typing indicator text
   const typingSet = activeTab ? typingUsers.get(activeTab) : undefined;
   const typingNames = typingSet
@@ -164,11 +225,59 @@ export function ChatPanel() {
               — {presences.get(activeTabData.contactUserId)?.statusText}
             </span>
           )}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              onClick={() => setShowSearch(!showSearch)}
+              className="text-xs text-yo-text-muted hover:text-yo-text px-2 py-0.5 rounded hover:bg-yo-surface transition-colors"
+              title="Search chat history"
+            >
+              🔍
+            </button>
+            <button
+              onClick={exportChatHistory}
+              className="text-xs text-yo-text-muted hover:text-yo-text px-2 py-0.5 rounded hover:bg-yo-surface transition-colors"
+              title="Export chat history"
+            >
+              💾
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Search bar */}
+      {showSearch && (
+        <div className="px-4 py-2 border-b border-yo-surface bg-yo-bg-light">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => handleSearchChange(e.target.value)}
+            placeholder="Search messages..."
+            className="w-full text-xs bg-yo-surface px-2 py-1 rounded text-yo-text outline-none focus:ring-1 focus:ring-yo-purple"
+            autoFocus
+          />
+          {searchResults.length > 0 && (
+            <div className="mt-1 max-h-40 overflow-y-auto">
+              {searchResults.map(msg => (
+                <div key={msg.id} className="text-xs py-1 px-1 hover:bg-yo-surface rounded cursor-pointer">
+                  <span className="text-yo-text-muted">{formatTime(msg.createdAt)}</span>{' '}
+                  <span className="text-yo-accent">{msg.senderName}:</span>{' '}
+                  <span>{msg.content}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* Messages area */}
-      <div className={`flex-1 overflow-y-auto px-2 py-1 ${isBuzzing ? 'buzzing' : ''}`}>
+      <div
+        ref={messagesContainerRef}
+        onScroll={handleScroll}
+        className={`flex-1 overflow-y-auto px-2 py-1 ${isBuzzing ? 'buzzing' : ''}`}
+      >
+        {loadingMore && (
+          <div className="text-center text-xs text-yo-text-muted py-2">Loading older messages...</div>
+        )}
         {activeMessages.map(msg => (
           <div key={msg.id} className={msg.type === 'buzz' ? 'chat-message-buzz' : 'chat-message'}>
             {msg.type === 'buzz' ? (

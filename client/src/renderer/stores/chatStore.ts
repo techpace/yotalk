@@ -50,9 +50,16 @@ interface ChatState {
   setTyping: (conversationId: number, userId: number, isTyping: boolean) => void;
   triggerBuzz: (conversationId: number) => void;
 
+  // Search
+  searchQuery: string;
+  searchResults: Message[];
+  setSearchQuery: (q: string) => void;
+
   // API
   fetchGroups: (token: string) => Promise<void>;
   fetchMessages: (token: string, conversationId: number) => Promise<void>;
+  fetchOlderMessages: (token: string, conversationId: number) => Promise<boolean>; // returns true if more exist
+  searchMessages: (token: string, query: string) => Promise<void>;
   getOrCreateConversation: (token: string, contactUserId: number) => Promise<number>;
 }
 
@@ -64,6 +71,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: new Map(),
   typingUsers: new Map(),
   buzzingConversation: null,
+  searchQuery: '',
+  searchResults: [],
+
+  setSearchQuery: (q) => set({ searchQuery: q }),
 
   setGroups: (groups) => set({ groups }),
 
@@ -156,6 +167,50 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     } catch (err) {
       console.error('Failed to fetch messages:', err);
+    }
+  },
+
+  fetchOlderMessages: async (token, conversationId) => {
+    const existing = get().messages.get(conversationId) || [];
+    if (existing.length === 0) return false;
+
+    const oldestMsg = existing[0];
+    try {
+      const res = await fetch(
+        `${API_URL}/api/chat/messages/${conversationId}?limit=50&before=${encodeURIComponent(oldestMsg.createdAt)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.ok) {
+        const older: Message[] = await res.json();
+        if (older.length === 0) return false;
+
+        const messagesMap = new Map(get().messages);
+        messagesMap.set(conversationId, [...older, ...existing]);
+        set({ messages: messagesMap });
+        return older.length >= 50; // likely has more
+      }
+    } catch (err) {
+      console.error('Failed to fetch older messages:', err);
+    }
+    return false;
+  },
+
+  searchMessages: async (token, query) => {
+    if (!query.trim()) {
+      set({ searchResults: [] });
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${API_URL}/api/chat/search?q=${encodeURIComponent(query)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.ok) {
+        const results: Message[] = await res.json();
+        set({ searchResults: results });
+      }
+    } catch (err) {
+      console.error('Failed to search messages:', err);
     }
   },
 

@@ -53,6 +53,22 @@ ipcMain.on('buzz:shake', () => {
   }, 50);
 });
 
+// Flash taskbar when window is not focused
+ipcMain.on('taskbar:flash', () => {
+  if (!mainWindow || mainWindow.isFocused()) return;
+  mainWindow.flashFrame(true);
+});
+
+// Check if window is focused
+ipcMain.handle('window:isFocused', () => {
+  return mainWindow?.isFocused() ?? false;
+});
+
+// Stop flashing when window gains focus
+app.on('browser-window-focus', () => {
+  mainWindow?.flashFrame(false);
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {

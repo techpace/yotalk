@@ -65,6 +65,40 @@ chatRouter.get('/messages/:conversationId', (req: Request, res: Response) => {
   res.json(messages);
 });
 
+// Search messages across all conversations for this user
+chatRouter.get('/search', (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const q = String(req.query.q || '').trim();
+  const limit = parseInt(String(req.query.limit ?? '50'));
+
+  if (!q) return res.json([]);
+
+  const db = getDb();
+
+  const rows = db.prepare(`
+    SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at,
+           u.display_name as sender_name
+    FROM messages m
+    JOIN users u ON u.id = m.sender_id
+    JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id AND cp.user_id = ?
+    WHERE m.content LIKE ? AND m.type = 'text'
+    ORDER BY m.created_at DESC
+    LIMIT ?
+  `).all(userId, `%${q}%`, limit) as any[];
+
+  const messages: Message[] = rows.map(r => ({
+    id: r.id,
+    conversationId: r.conversation_id,
+    senderId: r.sender_id,
+    senderName: r.sender_name,
+    content: r.content,
+    type: r.type,
+    createdAt: r.created_at,
+  }));
+
+  res.json(messages);
+});
+
 // Save a message (called from socket handler, also available as REST)
 export function saveMessage(
   conversationId: number,

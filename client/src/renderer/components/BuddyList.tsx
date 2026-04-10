@@ -3,6 +3,9 @@ import { PRESENCE_DISPLAY, PresenceStatus } from '@yotalk/shared';
 import { useAuthStore } from '../stores/authStore';
 import { useChatStore } from '../stores/chatStore';
 import { getSocket } from '../hooks/useSocket';
+import { useIdleDetection } from '../hooks/useIdleDetection';
+import { useSoundStore } from '../stores/soundStore';
+import { useNotificationStore } from '../stores/notificationStore';
 
 export function BuddyList() {
   const token = useAuthStore(s => s.token);
@@ -11,10 +14,21 @@ export function BuddyList() {
   const { groups, presences, fetchGroups, openChat, getOrCreateConversation, fetchMessages } = useChatStore();
   const [collapsedGroups, setCollapsedGroups] = useState<Set<number>>(new Set());
 
+  // Sound settings
+  const soundVolume = useSoundStore(s => s.volume);
+  const soundMuted = useSoundStore(s => s.muted);
+
+  // Notification mute
+  const { mutedContacts, toggleMuteContact } = useNotificationStore();
+  const { setVolume, toggleMute } = useSoundStore();
+
   // Presence state for current user
   const [myStatus, setMyStatus] = useState<PresenceStatus>('online');
   const [statusText, setStatusText] = useState('');
   const [editingStatus, setEditingStatus] = useState(false);
+
+  // Auto-switch to "Stepped Out" after 5 min idle
+  useIdleDetection(myStatus, statusText);
 
   useEffect(() => {
     if (token) {
@@ -141,19 +155,28 @@ export function BuddyList() {
               const status = getPresenceForUser(contact.contactUserId);
               const presenceInfo = PRESENCE_DISPLAY[status];
               const contactStatusText = getStatusText(contact.contactUserId);
+              const isMuted = mutedContacts.has(contact.contactUserId);
 
               return (
                 <div
                   key={contact.id}
                   className="contact-item"
                   onClick={() => handleContactClick(contact.contactUserId, contact.displayName)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    toggleMuteContact(contact.contactUserId);
+                  }}
+                  title={isMuted ? 'Right-click to unmute notifications' : 'Right-click to mute notifications'}
                 >
                   <span
                     className="presence-dot"
                     style={{ backgroundColor: presenceInfo.color }}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm truncate">{contact.displayName}</div>
+                    <div className="text-sm truncate">
+                      {contact.displayName}
+                      {isMuted && <span className="ml-1 text-[9px] text-yo-text-muted">🔇</span>}
+                    </div>
                     {contactStatusText && (
                       <div className="text-[10px] text-yo-text-muted truncate">
                         {contactStatusText}
@@ -168,14 +191,34 @@ export function BuddyList() {
       </div>
 
       {/* Bottom bar */}
-      <div className="p-2 border-t border-yo-surface flex justify-between items-center">
-        <span className="text-[10px] text-yo-text-muted">YoTalk v0.1</span>
-        <button
-          onClick={logout}
-          className="text-[10px] text-yo-text-muted hover:text-red-400 transition-colors"
-        >
-          Sign Out
-        </button>
+      <div className="p-2 border-t border-yo-surface">
+        <div className="flex items-center gap-2 mb-1">
+          <button
+            onClick={toggleMute}
+            className="text-[10px] text-yo-text-muted hover:text-yo-text transition-colors"
+            title={soundMuted ? 'Unmute' : 'Mute'}
+          >
+            {soundMuted ? '🔇' : '🔊'}
+          </button>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={soundMuted ? 0 : soundVolume}
+            onChange={e => setVolume(Number(e.target.value))}
+            className="flex-1 h-1 accent-yo-purple cursor-pointer"
+          />
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="text-[10px] text-yo-text-muted">YoTalk v0.1</span>
+          <button
+            onClick={logout}
+            className="text-[10px] text-yo-text-muted hover:text-red-400 transition-colors"
+          >
+            Sign Out
+          </button>
+        </div>
       </div>
     </div>
   );
